@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vintage Broadcast — 3D 视差</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,900;1,400;1,600&family=Noto+Serif+SC:wght@400;600;700;900&family=DM+Serif+Display:ital@0;1&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f4efe4;
+    --paper-dark: #e8dfcc;
+    --paper-darker: #d4c9ad;
+    --ink: #1a1a1a;
+    --ink-light: #4a4a4a;
+    --ink-muted: #8a8a7a;
+    --accent-red: #c41e3a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Noto Serif SC', 'Playfair Display', serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    cursor: crosshair;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ═══════════════════════════════════════
+     深层 — 复古报纸背景
+     ═══════════════════════════════════════ */
+  .layer-deep {
+    position: fixed;
+    inset: -10%;
+    z-index: 0;
+    pointer-events: none;
+    transform-style: preserve-3d;
+    will-change: transform;
+    transition: transform 0.05s linear;
+  }
+
+  /* 纸张纹理 */
+  .paper-texture {
+    position: absolute;
+    inset: 0;
+    background-color: var(--paper);
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(139,119,90,0.03) 2px, rgba(139,119,90,0.03) 4px),
+      repeating-linear-gradient(90deg, transparent, transparent 3px, rgba(139,119,90,0.02) 3px, rgba(139,119,90,0.02) 6px);
+    z-index: 0;
+  }
+
+  /* 报纸噪点 */
+  .paper-noise {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    opacity: 0.35;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.08'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+  }
+
+  /* 报纸大标题 */
+  .newspaper-masthead {
+    position: absolute;
+    top: 6%;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    text-align: center;
+  }
+  .masthead-title {
+    font-family: 'Playfair Display', 'DM Serif Display', serif;
+    font-size: clamp(48px, 7vw, 90px);
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: var(--ink);
+  }
+  .masthead-date {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    margin-top: 4px;
+    border-top: 2px solid var(--ink);
+    border-bottom: 1px solid var(--ink);
+    padding: 6px 0;
+    display: inline-block;
+  }
+
+  /* 报纸栏目 */
+  .newspaper-columns {
+    position: absolute;
+    top: 22%;
+    left: 8%;
+    right: 8%;
+    bottom: 5%;
+    z-index: 2;
+    display: flex;
+    gap: 3%;
+  }
+  .np-col {
+    flex: 1;
+    font-family: 'Noto Serif SC', 'Playfair Display', serif;
+  }
+  .np-col h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 15px;
+    font-weight: 700;
+    font-style: italic;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--ink);
+    letter-spacing: 0.02em;
+  }
+  .np-col p {
+    font-size: 11px;
+    line-height: 1.8;
+    color: var(--ink-light);
+    margin-bottom: 8px;
+    text-align: justify;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+  }
+  .np-col .dropcap {
+    float: left;
+    font-family: 'Playfair Display', serif;
+    font-size: 48px;
+    font-weight: 900;
+    line-height: 0.8;
+    margin-right: 6px;
+    margin-top: 2px;
+  }
+
+  /* 水印装饰 */
+  .watermark {
+    position: absolute;
+    font-family: 'Playfair Display', serif;
+    font-size: 200px;
+    font-weight: 900;
+    color: rgba(0,0,0,0.015);
+    z-index: 0;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .watermark.w1 { top: 30%; left: -5%; }
+  .watermark.w2 { bottom: -5%; right: -5%; font-size: 160px; }
+
+  /* ═══════════════════════════════════════
+     中层 — 黑色几何浮动图形
+     ═══════════════════════════════════════ */
+  .layer-mid {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    transform-style: preserve-3d;
+    will-change: transform;
+    transition: transform 0.05s linear;
+  }
+
+  .geo {
+    position: absolute;
+    will-change: transform;
+  }
+
+  /* 各种几何形状 */
+  .geo-circle {
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  .geo-square {
+    background: var(--ink);
+  }
+  .geo-triangle {
+    width: 0; height: 0;
+    background: transparent !important;
+  }
+  .geo-ring {
+    border-radius: 50%;
+    background: transparent;
+    border: 3px solid var(--ink);
+  }
+  .geo-cross {
+    background: var(--ink);
+  }
+  .geo-diamond {
+    background: var(--ink);
+    transform: rotate(45deg);
+  }
+  .geo-line {
+    background: var(--ink);
+    border-radius: 2px;
+  }
+  .geo-dot-grid {
+    display: grid;
+    gap: 16px;
+    background: transparent !important;
+  }
+  .geo-dot-grid .gdot {
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+
+  /* 位置与大小 */
+  .g1  { width: 100px; height: 100px; top: 8%; left: 5%; opacity: 0.9; }
+  .g2  { width: 60px; height: 60px; top: 12%; right: 8%; opacity: 0.75; }
+  .g3  { width: 140px; height: 140px; top: 50%; left: 3%; opacity: 0.6; }
+  .g4  { width: 80px; height: 80px; top: 55%; right: 4%; opacity: 0.85; }
+  .g5  { width: 0; height: 0; border-left: 40px solid transparent; border-right: 40px solid transparent; border-bottom: 70px solid var(--ink); top: 30%; left: 10%; opacity: 0.7; }
+  .g6  { width: 0; height: 0; border-left: 30px solid transparent; border-right: 30px solid transparent; border-bottom: 52px solid var(--ink); top: 70%; right: 12%; opacity: 0.65; }
+  .g7  { width: 50px; height: 50px; top: 25%; right: 20%; opacity: 0.55; }
+  .g8  { width: 120px; height: 3px; top: 15%; left: 30%; opacity: 0.5; }
+  .g9  { width: 90px; height: 3px; top: 78%; left: 40%; opacity: 0.45; }
+  .g10 { width: 70px; height: 70px; top: 40%; left: 20%; opacity: 0.5; transform: rotate(45deg); }
+  .g11 { width: 44px; height: 44px; top: 65%; left: 55%; opacity: 0.7; }
+  .g12 { width: 36px; height: 36px; top: 20%; left: 60%; opacity: 0.4; }
+  .g13 { width: 90px; height: 90px; top: 8%; left: 75%; opacity: 0.5; border-width: 4px; }
+  .g14 { width: 55px; height: 55px; top: 72%; left: 75%; opacity: 0.6; transform: rotate(45deg); }
+
+  /* 几何形状上的文字/数字 */
+  .geo-num {
+    position: absolute;
+    font-family: 'Space Mono', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    opacity: 0.3;
+  }
+
+  /* ═══════════════════════════════════════
+     前景 — 3D 麦克风 + 双面板
+     ═══════════════════════════════════════ */
+  .layer-front {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    transform-style: preserve-3d;
+    will-change: transform;
+    transition: transform 0.05s linear;
+  }
+
+  .front-inner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 68px;
+    width: 94vw;
+    max-width: 1400px;
+    pointer-events: none;
+    perspective: 550px;
+    perspective-origin: 50% 50%;
+    transform-style: preserve-3d;
+  }
+
+  /* ── 左面板（向内侧倾斜 → 梯形变形） ── */
+  .panel-left {
+    flex: 0 0 340px;
+    pointer-events: auto;
+    background: #faf7f0;
+    border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 12px;
+    padding: 28px 24px;
+    height: 520px;
+    overflow-y: auto;
+    transform-origin: right center;
+    transform-style: preserve-3d;
+    will-change: transform;
+    box-shadow:
+      4px 8px 32px rgba(0,0,0,0.1),
+      1px 2px 8px rgba(0,0,0,0.06);
+    z-index: 2;
+  }
+
+  /* ── 右面板（向内侧倾斜 → 梯形变形） ── */
+  .panel-right {
+    flex: 0 0 340px;
+    pointer-events: auto;
+    background: #faf7f0;
+    border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 12px;
+    padding: 28px 24px;
+    height: 520px;
+    overflow-y: auto;
+    transform-origin: left center;
+    transform-style: preserve-3d;
+    will-change: transform;
+    box-shadow:
+      -4px 8px 32px rgba(0,0,0,0.1),
+      -1px 2px 8px rgba(0,0,0,0.06);
+    z-index: 2;
+  }
+
+  /* 面板滚动条 */
+  .panel-left::-webkit-scrollbar,
+  .panel-right::-webkit-scrollbar { width: 3px; }
+  .panel-left::-webkit-scrollbar-track,
+  .panel-right::-webkit-scrollbar-track { background: transparent; }
+  .panel-left::-webkit-scrollbar-thumb,
+  .panel-right::-webkit-scrollbar-thumb {
+    background: rgba(0,0,0,0.12);
+    border-radius: 2px;
+  }
+
+  /* 面板内部样式 */
+  .panel-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+    padding-bottom: 14px;
+    border-bottom: 2px solid var(--ink);
+  }
+  .panel-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--ink);
+    flex-shrink: 0;
+  }
+  .panel-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 20px;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: 0.01em;
+  }
+  .panel-subtitle {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--ink-muted);
+  }
+
+  .entry {
+    padding: 16px 0;
+    border-bottom: 1px solid rgba(0,0,0,0.06);
+    cursor: pointer;
+    transition: padding 0.2s;
+  }
+  .entry:last-child { border-bottom: none; }
+  .entry:hover { padding-left: 6px; }
+
+  .entry-date {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--accent-red);
+    letter-spacing: 0.08em;
+    margin-bottom: 4px;
+  }
+  .entry-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+    margin-bottom: 4px;
+  }
+  .entry-excerpt {
+    font-size: 12px;
+    color: var(--ink-light);
+    line-height: 1.6;
+  }
+
+  .quote-block {
+    margin: 20px 0;
+    padding: 16px 20px;
+    border-left: 3px solid var(--ink);
+    background: rgba(0,0,0,0.02);
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--ink-light);
+  }
+
+  /* ── 3D 正方体 ── */
+  .cube-scene {
+    flex-shrink: 0;
+    width: 170px;
+    height: 170px;
+    perspective: 500px;
+    perspective-origin: 50% 50%;
+    z-index: 3;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+  }
+
+  .cube {
+    width: 170px;
+    height: 170px;
+    position: relative;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+
+  .cube-face {
+    position: absolute;
+    inset: 0;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+
+  .cube-face.front  { transform: rotateY(0deg)   translateZ(85px); background: #1a1a1a; }
+  .cube-face.back   { transform: rotateY(180deg) translateZ(85px); background: #141414; }
+  .cube-face.right  { transform: rotateY(90deg)  translateZ(85px); background: #1e1e1e; }
+  .cube-face.left   { transform: rotateY(-90deg) translateZ(85px); background: #181818; }
+  .cube-face.top    { transform: rotateX(90deg)  translateZ(85px); background: #222222; }
+  .cube-face.bottom { transform: rotateX(-90deg) translateZ(85px); background: #111111; }
+
+  /* 面内微妙纹理 */
+  .cube-face::after {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    border: 1px solid rgba(255,255,255,0.04);
+    border-radius: 2px;
+  }
+
+  /* 角顶点标记 */
+  .cube-corner {
+    position: absolute;
+    width: 6px; height: 6px;
+    background: rgba(255,255,255,0.5);
+    border-radius: 50%;
+    pointer-events: none;
+    box-shadow: 0 0 6px rgba(255,255,255,0.3);
+  }
+
+  /* 投影 */
+  .cube-shadow {
+    position: absolute;
+    bottom: -50px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100px;
+    height: 12px;
+    background: radial-gradient(ellipse, rgba(0,0,0,0.18) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  /* 顶点 — 接触地面的支撑暗示 */
+  .cube-stand {
+    position: absolute;
+    bottom: -30px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 2px;
+    height: 20px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.5), transparent);
+    pointer-events: none;
+  }
+
+  /* ═══════════════════════════════════════
+     底部状态栏
+     ═══════════════════════════════════════ */
+  .status-bar {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    gap: 20px;
+    padding: 8px 22px;
+    background: rgba(244, 239, 228, 0.85);
+    border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 30px;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--ink-muted);
+    pointer-events: none;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .status-bar b { color: var(--ink); }
+
+  /* ── 响应式 ── */
+  @media (max-width: 900px) {
+    .front-inner {
+      flex-direction: column;
+      width: 94vw;
+      gap: 10px;
+    }
+    .panel-left, .panel-right {
+      flex: 0 0 auto;
+      width: 100%;
+      height: 200px;
+      transform: rotateY(0deg) !important;
+    }
+    .cube-scene {
+      width: 120px;
+      height: 120px;
+      margin: 0;
+    }
+    .cube { width: 120px; height: 120px; }
+    .cube-face.front  { transform: rotateY(0deg)   translateZ(60px); }
+    .cube-face.back   { transform: rotateY(180deg) translateZ(60px); }
+    .cube-face.right  { transform: rotateY(90deg)  translateZ(60px); }
+    .cube-face.left   { transform: rotateY(-90deg) translateZ(60px); }
+    .cube-face.top    { transform: rotateX(90deg)  translateZ(60px); }
+    .cube-face.bottom { transform: rotateX(-90deg) translateZ(60px); }
+    .cube-shadow { width: 70px; bottom: -30px; }
+    .cube-stand { bottom: -18px; height: 12px; }
+
+    .newspaper-columns { display: none; }
+    .newspaper-masthead .masthead-title { font-size: 36px; }
+    .geo { opacity: 0.3 !important; }
+    .g3, .g5, .g6, .g10, .g14 { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════
+ 深层：复古报纸背景
+ ═══════════════════════════════════════ -->
+<div class="layer-deep" id="layerDeep" data-depth="0.12">
+  <div class="paper-texture"></div>
+  <div class="paper-noise"></div>
+
+  <div class="watermark w1">THE DAILY</div>
+  <div class="watermark w2">HERALD</div>
+
+  <div class="newspaper-masthead">
+    <div class="masthead-title">THE DAILY HERALD</div>
+    <div class="masthead-date">EST. 1892 &nbsp;·&nbsp; VOL. CXXXIV &nbsp;·&nbsp; BROADCAST EDITION</div>
+  </div>
+
+  <div class="newspaper-columns">
+    <div class="np-col">
+      <h3>The Golden Age of Radio</h3>
+      <p><span class="dropcap">T</span>he microphone stands as the bridge between voice and ear — a transducer of human emotion into electric current. From the earliest carbon-button designs of the 1870s to the ribbon microphones that defined the broadcast era, this instrument has captured history's most resonant moments. The warm tonal character of vintage ribbon and condenser microphones remains sought after by audio engineers and musicians alike, their nonlinear response imparting a musicality that modern precision often lacks.</p>
+      <p>Broadcasting transformed not merely how information traveled, but how societies cohered. A single voice, amplified through the ether, could reach millions simultaneously — a power previously reserved for the printed word alone.</p>
+    </div>
+    <div class="np-col">
+      <h3>Art of Sound Capture</h3>
+      <p><span class="dropcap">E</span>very great broadcast begins with a microphone. The RCA 44, the Neumann U47, the Shure 55 — these are not mere tools but instruments with distinct voices. Engineers speak of "proximity effect," of "warmth" and "presence," terms borrowed from human intimacy. A microphone does not record; it listens. The best microphones are not the most accurate, but the most flattering — they make voices sound richer, fuller, more alive. In the golden age of radio drama, a single ribbon mic would capture an entire ensemble, performers stepping forward for their lines and back for the chorus.</p>
+    </div>
+    <div class="np-col">
+      <h3>Voice of a Generation</h3>
+      <p><span class="dropcap">F</span>rom Roosevelt's fireside chats to Edward R. Murrow's rooftop reports during the Blitz, the broadcast microphone carried the weight of history. It was the original social network — a shared auditory experience that united living rooms across continents. Jazz singers learned to "work the mic," crooning softly because technology now carried intimacy across distance. The microphone democratized charisma: a compelling voice, not a stadium-filling shout, could now move millions. Podcasting and streaming are but the latest chapters in this century-old story of the electric voice.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════
+ 中层：黑色几何图形浮动
+ ═══════════════════════════════════════ -->
+<div class="layer-mid" id="layerMid" data-depth="0.30">
+  <!-- 大圆 -->
+  <div class="geo geo-circle g1"></div>
+  <!-- 小圆 -->
+  <div class="geo geo-circle g2"></div>
+  <!-- 大空心圆环 -->
+  <div class="geo geo-ring g3"></div>
+  <!-- 方块 -->
+  <div class="geo geo-square g4"></div>
+  <!-- 三角形 -->
+  <div class="geo geo-triangle g5"></div>
+  <div class="geo geo-triangle g6"></div>
+  <!-- 小方块 -->
+  <div class="geo geo-square g7"></div>
+  <!-- 横线 -->
+  <div class="geo geo-line g8"></div>
+  <div class="geo geo-line g9"></div>
+  <!-- 菱形 -->
+  <div class="geo geo-diamond g10"></div>
+  <!-- 更多圆 -->
+  <div class="geo geo-circle g11"></div>
+  <div class="geo geo-circle g12"></div>
+  <!-- 更多圆环 -->
+  <div class="geo geo-ring g13"></div>
+  <!-- 更多菱形 -->
+  <div class="geo geo-diamond g14"></div>
+</div>
+
+<!-- ═══════════════════════════════════════
+ 前景：3D正方体 + 双面板
+ ═══════════════════════════════════════ -->
+<div class="layer-front" id="layerFront" data-depth="0.55">
+  <div class="front-inner">
+
+    <!-- 左面板 — 向内侧倾斜 -->
+    <div class="panel-left" id="leftPanel">
+      <div class="panel-header">
+        <div class="panel-dot"></div>
+        <div>
+          <div class="panel-title">Broadcast<br>Schedule</div>
+          <div class="panel-subtitle">Weekly Program Guide</div>
+        </div>
+      </div>
+      <div id="leftContent"></div>
+    </div>
+
+    <!-- 3D 正方体 -->
+    <div class="cube-scene">
+      <div class="cube" id="cube">
+        <div class="cube-face front"></div>
+        <div class="cube-face back"></div>
+        <div class="cube-face right"></div>
+        <div class="cube-face left"></div>
+        <div class="cube-face top"></div>
+        <div class="cube-face bottom"></div>
+      </div>
+      <div class="cube-shadow" id="cubeShadow"></div>
+      <div class="cube-stand"></div>
+    </div>
+
+    <!-- 右面板 — 向内侧倾斜 -->
+    <div class="panel-right" id="rightPanel">
+      <div class="panel-header">
+        <div class="panel-dot" style="background: var(--accent-red);"></div>
+        <div>
+          <div class="panel-title">Featured<br>Voices</div>
+          <div class="panel-subtitle">On Air This Month</div>
+        </div>
+      </div>
+      <div id="rightContent"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════
+ 底部状态栏
+ ═══════════════════════════════════════ -->
+<div class="status-bar" id="statusBar">
+  <span>◉ ON AIR</span>
+  <span>X <b id="mx">0</b></span>
+  <span>Y <b id="my">0</b></span>
+  <span>DEPTH <b id="mz">0</b></span>
+</div>
+
+<script>
+// ============ 内容配置 ============
+const CONFIG = {
+  leftTitle: 'Broadcast Schedule',
+  leftSubtitle: 'Weekly Program Guide',
+
+  leftEntries: [
+    { date: 'MONDAY · 08:00 PM', title: 'The Evening Hour', excerpt: 'Live jazz quartet from the Blue Note Lounge, featuring Ella Fontaine on vocals and the Tommy Dorsey Orchestra.' },
+    { date: 'TUESDAY · 07:30 PM', title: 'Voices of the City', excerpt: 'Interviews with the people shaping our metropolis — from bakers to bridge builders, every voice matters.' },
+    { date: 'WEDNESDAY · 09:00 PM', title: 'Midnight Mystery Theater', excerpt: 'This week: "The Case of the Vanishing Crooner." A detective story told entirely through sound.' },
+    { date: 'THURSDAY · 06:00 PM', title: 'News & Commentary', excerpt: 'Weekly roundtable with correspondents from London, Paris, and Berlin. Analysis beyond the headlines.' },
+    { date: 'FRIDAY · 08:30 PM', title: 'Vinyl & Vintage', excerpt: 'Deep cuts from the golden age of recorded sound. This week: rare Duke Ellington pressings from 1938.' },
+    { date: 'SATURDAY · 07:00 PM', title: 'The Poetry Hour', excerpt: 'Live readings from contemporary poets, accompanied by improvised piano. Audience call-ins welcome.' }
+  ],
+
+  leftQuote: 'The microphone is the ear of history — it hears not merely sound, but the spirit of an age.',
+
+  rightTitle: 'Featured Voices',
+  rightSubtitle: 'On Air This Month',
+
+  rightEntries: [
+    { date: 'FEATURED ARTIST', title: 'Eleanor Hartley', excerpt: 'Soprano with the Metropolitan Opera. Ms. Hartley discusses her transition from stage to broadcast performance and the intimacy of studio recording.' },
+    { date: 'IN CONVERSATION', title: 'Prof. James Whitfield', excerpt: 'Oxford historian and author of "The Electric Century." On how radio reshaped the political landscape of the 20th century.' },
+    { date: 'RISING STAR', title: 'The Midnight Quartet', excerpt: 'Four young musicians who met at a late-night jam session. Their debut broadcast last month drew the largest audience for a new act this year.' },
+    { date: 'GUEST HOST', title: 'Maria Santos', excerpt: 'Award-winning journalist and war correspondent. Ms. Santos guest-hosts the News Hour with firsthand accounts from the front lines.' },
+    { date: 'SPECIAL APPEARANCE', title: 'Duke Morrison', excerpt: 'The legendary film actor makes his radio debut in an original audio drama written specifically for his distinctive baritone.' }
+  ],
+
+  rightQuote: 'A voice is a fingerprint of the soul — no two are alike, and each tells its own story.',
+
+  // 3D 效果强度
+  parallaxStrength: 0.55
+};
+
+// ============ 渲染面板内容 ============
+function renderEntries(containerId, entries, quote) {
+  const container = document.getElementById(containerId);
+  const html = entries.map(e => `
+    <div class="entry">
+      <div class="entry-date">${e.date}</div>
+      <div class="entry-title">${e.title}</div>
+      <div class="entry-excerpt">${e.excerpt}</div>
+    </div>
+  `).join('');
+  container.innerHTML = html + `<div class="quote-block">${quote}</div>`;
+}
+
+renderEntries('leftContent', CONFIG.leftEntries, CONFIG.leftQuote);
+renderEntries('rightContent', CONFIG.rightEntries, CONFIG.rightQuote);
+
+// ============ 3D 鼠标跟踪 ============
+const layers = document.querySelectorAll('[data-depth]');
+const cube = document.getElementById('cube');
+const cubeShadow = document.getElementById('cubeShadow');
+const leftPanel = document.getElementById('leftPanel');
+const rightPanel = document.getElementById('rightPanel');
+const mxEl = document.getElementById('mx');
+const myEl = document.getElementById('my');
+const mzEl = document.getElementById('mz');
+
+let targetX = 0, targetY = 0;
+let currentX = 0, currentY = 0;
+let currentZ = 0;
+
+// 面板梯形状态（匀速追踪）
+let leftPanelRY = 0;
+let rightPanelRY = 0;
+let leftPanelScale = 0.6;
+let rightPanelScale = 0.6;
+let leftPanelZ = 0;
+let rightPanelZ = 0;
+let hoveringLeft = false;
+let hoveringRight = false;
+
+const PANEL_IDLE_SCALE = 0.6;
+const PANEL_HOVER_SCALE = 1.4;
+
+// 正方体角朝向的基础角度（使体对角线指向观察者）
+const CUBE_BASE_RX = -35.264;
+const CUBE_BASE_RY = -45;
+const CUBE_MAX_ANGLE = 22;
+const PANEL_MAX_ANGLE = 35;
+const PANEL_TRANSITION = 0.40;
+
+document.addEventListener('mousemove', (e) => {
+  targetX = (e.clientX / window.innerWidth) * 2 - 1;
+  targetY = (e.clientY / window.innerHeight) * 2 - 1;
+});
+
+document.addEventListener('touchmove', (e) => {
+  targetX = (e.touches[0].clientX / window.innerWidth) * 2 - 1;
+  targetY = (e.touches[0].clientY / window.innerHeight) * 2 - 1;
+}, { passive: true });
+
+// ── 鼠标悬停面板 → 变回长方形 ──
+leftPanel.addEventListener('mouseenter', () => { hoveringLeft = true; });
+leftPanel.addEventListener('mouseleave', () => { hoveringLeft = false; });
+rightPanel.addEventListener('mouseenter', () => { hoveringRight = true; });
+rightPanel.addEventListener('mouseleave', () => { hoveringRight = false; });
+
+function animate3D() {
+  // ── 平滑插值鼠标位置 ──
+  currentX += (targetX - currentX) * 0.07;
+  currentY += (targetY - currentY) * 0.07;
+  currentZ += (Math.abs(targetX) + Math.abs(targetY) - currentZ) * 0.07;
+
+  const s = CONFIG.parallaxStrength;
+
+  // ── 深层 & 中层视差 ──
+  layers.forEach(layer => {
+    const depth = parseFloat(layer.getAttribute('data-depth'));
+    const moveX = currentX * depth * 140 * s;
+    const moveY = currentY * depth * 100 * s;
+    const rotateY = currentX * depth * 10 * s;
+    const rotateX = -currentY * depth * 8 * s;
+
+    layer.style.transform = `
+      translate3d(${moveX}px, ${moveY}px, 0)
+      rotateY(${rotateY}deg)
+      rotateX(${rotateX}deg)
+    `;
+  });
+
+  // ── 中层几何额外旋转 ──
+  const midGeos = document.querySelectorAll('.layer-mid .geo');
+  midGeos.forEach((geo, i) => {
+    const extraRot = (currentX * 15 + currentY * 10) * (0.5 + (i % 3) * 0.25);
+    const extraScale = 1 + Math.abs(currentX + currentY) * 0.06;
+    geo.style.transform = `rotate(${extraRot}deg) scale(${extraScale})`;
+  });
+
+  // ═══════════════════════════════════════
+  // ── 正方体：一角始终指向鼠标 ──
+  // ═══════════════════════════════════════
+  const cubeRY = CUBE_BASE_RY - currentX * CUBE_MAX_ANGLE;
+  const cubeRX = CUBE_BASE_RX - currentY * CUBE_MAX_ANGLE;
+  cube.style.transform = `rotateX(${cubeRX}deg) rotateY(${cubeRY}deg)`;
+
+  // 阴影跟随正方体位移
+  const shadowShiftX = -currentX * 12;
+  const shadowShiftY = -currentY * 6;
+  cubeShadow.style.transform = `translateX(calc(-50% + ${shadowShiftX}px)) translateY(${shadowShiftY}px) scale(${1 - Math.abs(currentY) * 0.12})`;
+
+  // ═══════════════════════════════════════
+  // ── 面板梯形变形（匀速追踪） ──
+  // ═══════════════════════════════════════
+  const mouseNormX = (currentX + 1) / 2;
+
+  // 鼠标悬停在面板上 → 变回长方形（rotateY = 0）
+  // 鼠标不在面板上 → 梯形变形
+  const leftTarget = hoveringLeft
+    ? 0
+    : Math.min(mouseNormX / PANEL_TRANSITION, 1) * PANEL_MAX_ANGLE;
+  const rightTarget = hoveringRight
+    ? 0
+    : -Math.min((1 - mouseNormX) / PANEL_TRANSITION, 1) * PANEL_MAX_ANGLE;
+
+  // 缩放目标：悬停时放大
+  const leftScaleTarget = hoveringLeft ? PANEL_HOVER_SCALE : PANEL_IDLE_SCALE;
+  const rightScaleTarget = hoveringRight ? PANEL_HOVER_SCALE : PANEL_IDLE_SCALE;
+
+  // 蒙太奇变速（先快后慢，缓出）
+  function easeOutStep(current, target, factor) {
+    return current + (target - current) * factor;
+  }
+  leftPanelRY = easeOutStep(leftPanelRY, leftTarget, 0.16);
+  rightPanelRY = easeOutStep(rightPanelRY, rightTarget, 0.16);
+  leftPanelScale = easeOutStep(leftPanelScale, leftScaleTarget, 0.14);
+  rightPanelScale = easeOutStep(rightPanelScale, rightScaleTarget, 0.14);
+  leftPanelZ = easeOutStep(leftPanelZ, hoveringLeft ? 120 : 0, 0.16);
+  rightPanelZ = easeOutStep(rightPanelZ, hoveringRight ? 120 : 0, 0.16);
+
+  // 悬停面板置于正方体上方
+  leftPanel.style.zIndex = hoveringLeft ? 4 : 2;
+  rightPanel.style.zIndex = hoveringRight ? 4 : 2;
+
+  // 悬停时轴线切到外侧，非悬停时轴线在内测
+  leftPanel.style.transformOrigin = hoveringLeft ? 'left center' : 'right center';
+  rightPanel.style.transformOrigin = hoveringRight ? 'right center' : 'left center';
+
+  // translateZ 将悬停面板推到正方体前方
+  leftPanel.style.transform = `translateZ(${leftPanelZ}px) rotateY(${leftPanelRY}deg) scale(${leftPanelScale})`;
+  rightPanel.style.transform = `translateZ(${rightPanelZ}px) rotateY(${rightPanelRY}deg) scale(${rightPanelScale})`;
+
+  // ── 状态栏 ──
+  mxEl.textContent = Math.round(currentX * 100);
+  myEl.textContent = Math.round(currentY * 100);
+  mzEl.textContent = Math.round(Math.abs(leftPanelRY) + Math.abs(rightPanelRY));
+
+  requestAnimationFrame(animate3D);
+}
+animate3D();
+
+console.log('%c📦 3D 正方体视差 %c| %c一角指向鼠标，面板梯形变形',
+  'color: #1a1a1a; font-size: 16px; font-family: serif;',
+  '', 'color: #8a8a7a;');
+console.log('%c🖱️ 鼠标悬停在面板上 → 该面板匀速还原成长方形', 'color: #c41e3a;');
+</script>
+</body>
+</html>
